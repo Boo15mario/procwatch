@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Procwatch
+Comment=Accessible system monitor
+Exec=procwatch
+Icon=com.github.harley.procwatch
+Terminal=false
+Type=Application
+Categories=System;Monitor;
+Keywords=system;process;monitor;task;manager;
+StartupNotify=true

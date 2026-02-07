@@ -1,0 +1,21 @@
+[package]
+name = "procwatch"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Accessible GTK 4 system monitor for Linux"
+authors = ["destructatron"]
+repository = "https://github.com/destructatron/procwatch"
+
+[dependencies]
+gtk4 = { version = "0.10", features = ["v4_14"] }
+libadwaita = { version = "0.8", features = ["v1_5"] }
+procfs = "0.18"
+nix = { version = "0.31", features = ["signal", "user", "fs"] }
+log = "0.4"
+env_logger = "0.11"
+regex = "1"
+
+[profile.release]
+opt-level = 2
+lto = "thin"

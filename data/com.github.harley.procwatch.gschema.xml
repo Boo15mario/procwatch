@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="com.github.harley.procwatch" path="/com/github/harley/procwatch/">
+
+    <!-- Window state -->
+    <key name="window-width" type="i">
+      <default>900</default>
+      <summary>Window width</summary>
+    </key>
+    <key name="window-height" type="i">
+      <default>600</default>
+      <summary>Window height</summary>
+    </key>
+    <key name="window-maximized" type="b">
+      <default>false</default>
+      <summary>Window maximized state</summary>
+    </key>
+    <key name="active-tab" type="i">
+      <default>0</default>
+      <summary>Active tab index</summary>
+    </key>
+
+    <!-- Update intervals in milliseconds -->
+    <key name="process-update-interval" type="i">
+      <default>2000</default>
+      <summary>Process list update interval (ms)</summary>
+    </key>
+    <key name="resource-update-interval" type="i">
+      <default>1000</default>
+      <summary>Resource graphs update interval (ms)</summary>
+    </key>
+    <key name="filesystem-update-interval" type="i">
+      <default>10000</default>
+      <summary>Filesystem list update interval (ms)</summary>
+    </key>
+
+    <!-- Process view -->
+    <key name="process-view-mode" type="s">
+      <default>'active'</default>
+      <summary>Process view mode</summary>
+      <description>One of: active, all, my</description>
+    </key>
+    <key name="process-tree-view" type="b">
+      <default>false</default>
+      <summary>Show process tree</summary>
+    </key>
+    <key name="visible-columns" type="as">
+      <default>['name', 'user', 'cpu', 'pid', 'memory', 'status']</default>
+      <summary>Visible process columns</summary>
+    </key>
+
+    <!-- Graph colors -->
+    <key name="cpu-color" type="s">
+      <default>'#4a90d9'</default>
+      <summary>CPU graph line color</summary>
+    </key>
+    <key name="memory-color" type="s">
+      <default>'#73d216'</default>
+      <summary>Memory graph line color</summary>
+    </key>
+    <key name="swap-color" type="s">
+      <default>'#f57900'</default>
+      <summary>Swap graph line color</summary>
+    </key>
+    <key name="network-rx-color" type="s">
+      <default>'#3465a4'</default>
+      <summary>Network receive color</summary>
+    </key>
+    <key name="network-tx-color" type="s">
+      <default>'#cc0000'</default>
+      <summary>Network transmit color</summary>
+    </key>
+
+    <!-- Network -->
+    <key name="network-in-bits" type="b">
+      <default>false</default>
+      <summary>Show network speed in bits per second</summary>
+    </key>
+
+    <!-- Filesystem -->
+    <key name="show-pseudo-filesystems" type="b">
+      <default>false</default>
+      <summary>Show pseudo-filesystems</summary>
+    </key>
+
+    <!-- Confirmation dialogs -->
+    <key name="confirm-end-process" type="b">
+      <default>true</default>
+      <summary>Confirm before ending a process</summary>
+    </key>
+    <key name="confirm-kill-process" type="b">
+      <default>true</default>
+      <summary>Confirm before killing a process</summary>
+    </key>
+
+  </schema>
+</schemalist>
