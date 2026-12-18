@@ -10,24 +10,32 @@ pub struct Config {
 
 impl Config {
     pub fn new() -> Self {
-        // In development, use compiled schemas from build dir
-        let schema_dir = option_env!("GSETTINGS_SCHEMA_DIR");
-        let settings = if let Some(dir) = schema_dir {
-            let schema_source = gio::SettingsSchemaSource::from_directory(
-                dir,
-                gio::SettingsSchemaSource::default().as_ref(),
-                false,
-            )
-            .expect("Failed to create schema source");
-
-            let schema = schema_source
-                .lookup(SCHEMA_ID, false)
-                .expect("Schema not found");
-
-            gio::Settings::new_full(&schema, None::<&gio::SettingsBackend>, None)
-        } else {
-            gio::Settings::new(SCHEMA_ID)
-        };
+        // In development, use compiled schemas from the build dir — but
+        // only when that directory is still there. The baked-in path
+        // points at the build machine's OUT_DIR, which does not exist
+        // once the binary is installed on another system; in that case
+        // fall back to the default (system) schema source.
+        let settings = option_env!("GSETTINGS_SCHEMA_DIR")
+            .filter(|dir| {
+                std::path::Path::new(dir)
+                    .join("gschemas.compiled")
+                    .is_file()
+            })
+            .and_then(|dir| {
+                let schema_source = gio::SettingsSchemaSource::from_directory(
+                    dir,
+                    gio::SettingsSchemaSource::default().as_ref(),
+                    false,
+                )
+                .ok()?;
+                let schema = schema_source.lookup(SCHEMA_ID, false)?;
+                Some(gio::Settings::new_full(
+                    &schema,
+                    None::<&gio::SettingsBackend>,
+                    None,
+                ))
+            })
+            .unwrap_or_else(|| gio::Settings::new(SCHEMA_ID));
 
         Self { settings }
     }

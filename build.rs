@@ -11,7 +11,12 @@ fn main() {
         .status();
 
     match status {
-        Ok(s) if s.success() => {
+        Ok(s)
+            if s.success()
+                && std::path::Path::new(&out_dir)
+                    .join("gschemas.compiled")
+                    .is_file() =>
+        {
             println!("cargo:rustc-env=GSETTINGS_SCHEMA_DIR={}", out_dir);
         }
         _ => {
