@@ -169,6 +169,13 @@ impl ProcessItem {
         self.imp().pid.get()
     }
 
+    /// Process start time (field 22 of /proc/<pid>/stat, in clock
+    /// ticks since boot). Together with the PID this identifies a
+    /// specific process instance across PID reuse.
+    pub fn start_time(&self) -> u64 {
+        self.imp().start_time.get()
+    }
+
     pub fn ppid(&self) -> i32 {
         self.imp().ppid.get()
     }

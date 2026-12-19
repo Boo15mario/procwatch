@@ -8,6 +8,16 @@ use crate::accessibility;
 use crate::model::process_item::ProcessItem;
 use crate::util::signal_send;
 
+/// A selected process, identified by PID + start time so a reused
+/// PID is never acted on by mistake (Hermes #12). The start time is
+/// captured at selection time and revalidated immediately before
+/// any signal/renice is sent (see util::signal_send).
+#[derive(Clone, Copy)]
+struct ProcessTarget {
+    pid: i32,
+    start_time: u64,
+}
+
 /// Send a signal to the selected process(es).
 pub fn send_signal_to_selected(
     window: &adw::ApplicationWindow,
@@ -16,22 +26,22 @@ pub fn send_signal_to_selected(
     confirm: bool,
     signal_name: &str,
 ) {
-    let pids = get_selected_pids(selection);
-    if pids.is_empty() {
+    let targets = get_selected_targets(selection);
+    if targets.is_empty() {
         accessibility::announce(window.upcast_ref::<gtk::Widget>(), "No process selected");
         return;
     }
 
     if confirm {
-        show_confirm_dialog(window, &pids, signal, signal_name);
+        show_confirm_dialog(window, &targets, signal, signal_name);
     } else {
-        do_send_signals(window, &pids, signal, signal_name);
+        do_send_signals(window, &targets, signal, signal_name);
     }
 }
 
-fn get_selected_pids(selection: &gtk::MultiSelection) -> Vec<i32> {
+fn get_selected_targets(selection: &gtk::MultiSelection) -> Vec<ProcessTarget> {
     let bitset = selection.selection();
-    let mut pids = Vec::new();
+    let mut targets = Vec::new();
     let size = bitset.size();
     for i in 0..size {
         let val = bitset.nth(i as u32);
@@ -40,23 +50,26 @@ fn get_selected_pids(selection: &gtk::MultiSelection) -> Vec<i32> {
         }
         if let Some(item) = selection.model().and_then(|m| m.item(val)) {
             if let Some(proc_item) = item.downcast_ref::<ProcessItem>() {
-                pids.push(proc_item.pid());
+                targets.push(ProcessTarget {
+                    pid: proc_item.pid(),
+                    start_time: proc_item.start_time(),
+                });
             }
         }
     }
-    pids
+    targets
 }
 
 fn show_confirm_dialog(
     window: &adw::ApplicationWindow,
-    pids: &[i32],
+    targets: &[ProcessTarget],
     signal: Signal,
     signal_name: &str,
 ) {
-    let msg = if pids.len() == 1 {
-        format!("{} process {}?", signal_name, pids[0])
+    let msg = if targets.len() == 1 {
+        format!("{} process {}?", signal_name, targets[0].pid)
     } else {
-        format!("{} {} processes?", signal_name, pids.len())
+        format!("{} {} processes?", signal_name, targets.len())
     };
 
     let dialog = adw::AlertDialog::builder()
@@ -70,12 +83,12 @@ fn show_confirm_dialog(
     dialog.set_default_response(Some("cancel"));
     dialog.set_close_response("cancel");
 
-    let pids = pids.to_vec();
+    let targets = targets.to_vec();
     let sig_name = signal_name.to_string();
     let win = window.clone();
     dialog.connect_response(None, move |_, response| {
         if response == "confirm" {
-            do_send_signals(&win, &pids, signal, &sig_name);
+            do_send_signals(&win, &targets, signal, &sig_name);
         }
     });
 
@@ -84,21 +97,28 @@ fn show_confirm_dialog(
 
 fn do_send_signals(
     window: &adw::ApplicationWindow,
-    pids: &[i32],
+    targets: &[ProcessTarget],
     signal: Signal,
     signal_name: &str,
 ) {
     let mut success = 0;
     let mut errors = Vec::new();
 
-    for &pid in pids {
-        match signal_send::send_signal(pid, signal) {
+    for target in targets {
+        let pid = target.pid;
+        match signal_send::send_signal(pid, target.start_time, signal) {
             signal_send::SignalResult::Ok => success += 1,
             signal_send::SignalResult::PermissionDenied(p) => {
                 errors.push(format!("Permission denied for PID {}", p));
             }
             signal_send::SignalResult::ProcessNotFound => {
                 errors.push(format!("PID {} not found", pid));
+            }
+            signal_send::SignalResult::IdentityChanged(p) => {
+                errors.push(format!(
+                    "PID {} is now a different process (the selected one exited); skipped",
+                    p
+                ));
             }
             signal_send::SignalResult::Error(e) => {
                 errors.push(format!("PID {}: {}", pid, e));
@@ -119,15 +139,15 @@ pub fn show_priority_dialog(
     window: &adw::ApplicationWindow,
     selection: &gtk::MultiSelection,
 ) {
-    let pids = get_selected_pids(selection);
-    if pids.is_empty() {
+    let targets = get_selected_targets(selection);
+    if targets.is_empty() {
         accessibility::announce(window.upcast_ref::<gtk::Widget>(), "No process selected");
         return;
     }
 
     let dialog = adw::AlertDialog::builder()
         .heading("Change Priority")
-        .body(&format!("Set nice value for {} process(es)", pids.len()))
+        .body(&format!("Set nice value for {} process(es)", targets.len()))
         .build();
 
     let spin = gtk::SpinButton::with_range(-20.0, 19.0, 1.0);
@@ -181,15 +201,24 @@ pub fn show_priority_dialog(
         if response == "apply" {
             let nice = spin.value() as i32;
             let mut ok = 0;
-            for &pid in &pids {
-                if let signal_send::SignalResult::Ok = signal_send::set_priority(pid, nice) {
-                    ok += 1;
+            let mut skipped = 0;
+            for target in &targets {
+                match signal_send::set_priority(target.pid, target.start_time, nice) {
+                    signal_send::SignalResult::Ok => ok += 1,
+                    signal_send::SignalResult::IdentityChanged(_)
+                    | signal_send::SignalResult::ProcessNotFound => skipped += 1,
+                    _ => {}
                 }
             }
-            accessibility::announce(
-                win.upcast_ref::<gtk::Widget>(),
-                &format!("Priority changed for {} process(es)", ok),
-            );
+            let msg = if skipped > 0 {
+                format!(
+                    "Priority changed for {} process(es); {} skipped because the selected process had exited or its PID was reused",
+                    ok, skipped
+                )
+            } else {
+                format!("Priority changed for {} process(es)", ok)
+            };
+            accessibility::announce(win.upcast_ref::<gtk::Widget>(), &msg);
         }
     });
 

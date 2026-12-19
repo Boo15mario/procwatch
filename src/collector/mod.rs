@@ -133,7 +133,6 @@ fn collector_loop(
     let mut prev_net = network::read_network_stats();
     let mut prev_disk = disk::read_disk_stats();
     let mut prev_proc_states: HashMap<i32, PrevProcessState> = HashMap::new();
-    let mut prev_time = Instant::now();
 
     let mut last_process = Instant::now();
     let mut last_resource = Instant::now();
@@ -158,13 +157,16 @@ fn collector_loop(
         }
 
         let now = Instant::now();
-        let elapsed = now.duration_since(prev_time);
-        let interval_secs = elapsed.as_secs_f64();
 
         let mut updated = false;
 
         // Resource update (CPU, memory, network, disk)
         if now.duration_since(last_resource) >= Duration::from_millis(resource_interval_ms) {
+            // Hermes #21: the network/disk counter deltas span the
+            // time since the previous RESOURCE update, not since the
+            // previous collector-loop iteration (the loop may have
+            // iterated for process/filesystem updates in between).
+            let resource_secs = resource_interval_secs(last_resource, now);
             let curr_cpu = cpu::read_cpu_times();
             cached_cpu = cpu::calculate_usage(&prev_cpu, &curr_cpu);
             prev_cpu = curr_cpu;
@@ -172,11 +174,11 @@ fn collector_loop(
             cached_memory = memory::read_memory_info();
 
             let curr_net = network::read_network_stats();
-            cached_net_rate = network::calculate_rate(&prev_net, &curr_net, interval_secs);
+            cached_net_rate = network::calculate_rate(&prev_net, &curr_net, resource_secs);
             prev_net = curr_net;
 
             let curr_disk = disk::read_disk_stats();
-            cached_disk_rate = disk::calculate_rate(&prev_disk, &curr_disk, interval_secs);
+            cached_disk_rate = disk::calculate_rate(&prev_disk, &curr_disk, resource_secs);
             prev_disk = curr_disk;
 
             last_resource = now;
@@ -228,7 +230,29 @@ fn collector_loop(
                 break; // Receiver dropped
             }
         }
+    }
+}
 
-        prev_time = now;
+/// Seconds between two resource-update instants — the denominator
+/// for network/disk rates (Hermes #21).
+fn resource_interval_secs(last_resource: Instant, now: Instant) -> f64 {
+    now.duration_since(last_resource).as_secs_f64()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resource_interval_uses_resource_timestamp() {
+        let now = Instant::now();
+        // A resource timestamp 3 s in the past must yield ~3 s even
+        // though the collector loop itself iterates far more often.
+        let last_resource = now - Duration::from_millis(3000);
+        let secs = resource_interval_secs(last_resource, now);
+        assert!((2.9..3.1).contains(&secs), "got {}", secs);
+        let last_resource = now - Duration::from_millis(250);
+        let secs = resource_interval_secs(last_resource, now);
+        assert!((0.2..0.35).contains(&secs), "got {}", secs);
     }
 }

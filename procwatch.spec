@@ -1,6 +1,6 @@
 Name:           procwatch
 Version:        0.1.0
-Release:        2%{?dist}
+Release:        3%{?dist}
 Summary:        Accessible GTK4 system monitor
 
 License:        MIT
@@ -72,6 +72,17 @@ install -p -m 0644 data/com.github.harley.procwatch.gschema.xml \
 %{_datadir}/glib-2.0/schemas/com.github.harley.procwatch.gschema.xml
 
 %changelog
+* Fri Dec 18 2026 Alek Don Balaberda <alek@boo15mario.com> - 0.1.0-3
+- Fix PID-reuse hazard in process actions (Hermes review finding
+  #12): signals and priority changes now capture the process
+  start time at selection time and revalidate PID + start time
+  immediately before acting (and again before any pkexec
+  elevation), aborting with a user-visible message when the PID
+  has been reused.
+- Fix network/disk rates using the wrong elapsed interval when
+  update periods differ (finding #21): rates now divide by the
+  time since the previous resource update.
+
 * Fri Dec 18 2026 Alek Don Balaberda <alek@boo15mario.com> - 0.1.0-2
 - Fix startup panic on installed systems: config.rs used the
   build-time GSETTINGS_SCHEMA_DIR (the build machine's OUT_DIR)
